@@ -1,0 +1,155 @@
+#!/usr/bin/env ruby
+# Reviews one pull request and posts the review as a comment on it.
+#
+#   bin/review 3                  the pull request's own pages are guessed
+#   bin/review 3 /posts /digest   or name the pages to photograph
+#
+# 1. checks out the pull request's branch
+# 2. runs the checks that have one right answer: the tests, which files
+#    changed, anything that looks like a secret
+# 3. photographs the pages, at a laptop's width and at a phone's
+# 4. hands all of it to a second agent, which starts with no memory of the
+#    build, with the five review questions in prompts/review.md
+# 5. checks the reviewer changed nothing, then posts the result on the pull request
+#
+# The review is advice. A person reads it, reads the diff, and decides.
+require_relative "../lib/harness"
+require "fileutils"
+
+number = ARGV[0]
+if number.nil? || !number.match?(/\A\d+\z/)
+  Harness.stop("Which pull request? For example: bin/review 3")
+end
+pages = ARGV[1..]
+
+Harness.check_github
+Harness.check_clean
+agent = Harness.agent
+agent_name = Harness::AGENTS[agent]["name"]
+
+# 1. the pull request, and the issue it says it closes
+pr_json, found = Harness.run("gh", "pr", "view", number, "--json", "title,body,headRefName,baseRefName")
+if !found
+  Harness.stop("There is no pull request ##{number} on this repo.")
+end
+pr = JSON.parse(pr_json)
+base = pr["baseRefName"]
+Harness.run!("gh", "pr", "checkout", number)
+Harness.run("git", "fetch", "origin", base)
+puts("Pull request ##{number}: #{pr["title"]} (#{pr["headRefName"]})")
+
+issue_text = "The pull request doesn't say which issue it closes."
+closes = pr["body"].to_s.match(/(?:closes|fixes|resolves) #(\d+)/i)
+if closes
+  issue_json, found = Harness.run("gh", "issue", "view", closes[1], "--json", "title,body")
+  if found
+    issue = JSON.parse(issue_json)
+    issue_text = "# #{issue["title"]}\n\n#{issue["body"]}"
+  end
+end
+
+# 2. the checks with one right answer
+puts("\n--- Checks ---")
+checks = []
+
+passed, summary, output = Harness.tests
+checks.push([passed ? "pass" : "FAIL", "Tests", summary])
+
+files = Harness.run!("git", "diff", "--name-status", "origin/#{base}...HEAD").lines.map { |line| line.strip.split("\t") }
+names = files.map { |status, name| name }
+checks.push(["info", "Files changed", names.count.to_s])
+
+# Lines taken out of tests that were already there are the first thing to read:
+# the quickest way to turn a red test green is to change the test. New tests,
+# and lines added to old ones, don't count.
+removed = []
+for line in Harness.run!("git", "diff", "--numstat", "origin/#{base}...HEAD", "--", "test/").lines
+  added_count, removed_count, name = line.strip.split("\t")
+  if removed_count.to_i > 0
+    removed.push("#{name} (#{removed_count} lines removed)")
+  end
+end
+deleted = files.select { |status, name| name.start_with?("test/") && status == "D" }.map { |status, name| "#{name} (deleted)" }
+if (removed + deleted).any?
+  checks.push(["LOOK", "Existing tests changed or deleted", (removed + deleted).uniq.join(", ")])
+else
+  checks.push(["pass", "Existing tests changed or deleted", "none"])
+end
+
+# Files that set the rules, which a change to the app has no reason to touch.
+rules = names.select { |name| name == "AGENTS.md" || name.start_with?(".claude/", ".codex/", ".gemini/", ".agents/", ".github/", "prompts/", "bin/", "lib/harness.rb", "docs/code-style.md") }
+if rules.any?
+  checks.push(["LOOK", "The rules themselves changed", rules.join(", ")])
+else
+  checks.push(["pass", "The rules themselves changed", "no"])
+end
+
+# A new gem is code nobody here wrote, running with the app's full access.
+if names.include?("Gemfile")
+  checks.push(["LOOK", "Gemfile changed", "read which gems were added, and why"])
+end
+
+# Lines the pull request adds that look like a key or a password.
+added = Harness.run!("git", "diff", "origin/#{base}...HEAD").lines.select { |line| line.start_with?("+") && !line.start_with?("+++") }
+patterns = [/sk-[A-Za-z0-9_-]{16,}/, /AKIA[A-Z0-9]{16}/, /ghp_[A-Za-z0-9]{20,}/, /(api_key|secret|token|password)["']?\s*(=|=>|:)\s*["'][^"']{12,}["']/i, /BEGIN [A-Z ]*PRIVATE KEY/]
+suspects = added.select { |line| patterns.any? { |pattern| line.match?(pattern) } && !line.include?("ENV[") }
+if suspects.any?
+  checks.push(["FAIL", "Something that looks like a secret", "#{suspects.count} line(s); the first: #{suspects[0].strip[0, 60]}"])
+else
+  checks.push(["pass", "Something that looks like a secret", "nothing found"])
+end
+
+for result, name, detail in checks
+  puts("  #{result.ljust(5)} #{name}: #{detail}")
+end
+
+# 3. the pages, photographed
+if pages.empty?
+  # a changed view in app/views/posts/ means the page at /posts, and so on
+  pages = names.select { |name| name.start_with?("app/views/") && !name.start_with?("app/views/layouts/") }.map { |name| "/" + name.split("/")[2] }.uniq
+  pages = pages.map { |page| page == "/digests" ? "/digest" : page }
+  if pages.empty?
+    pages = ["/posts"]
+  end
+end
+folder = File.join("tmp", "review", "pr-#{number}")
+puts("\n--- Screenshots of #{pages.join(", ")} ---")
+shot_output, shots_worked = Harness.run("bin/screenshot", folder, *pages)
+puts(shot_output)
+pictures = Dir.glob(File.join(Harness::ROOT, folder, "*.png")).sort.map { |path| path.sub(Harness::ROOT + "/", "") }
+if pictures.empty?
+  picture_text = "No screenshots could be taken, so judge the pages from the code."
+else
+  picture_text = "Open and look at each of these pictures of the pages as they are on this branch:\n" + pictures.map { |path| "- #{path}" }.join("\n")
+end
+
+# 4. the second agent
+puts("\n--- #{agent_name} is reviewing, starting fresh ---\n\n")
+check_text = checks.map { |result, name, detail| "- #{result}: #{name}: #{detail}" }.join("\n")
+review = Harness.ask_agent(agent, "review", Harness.prompt("review", {
+  "number" => number, "title" => pr["title"], "base" => "origin/#{base}",
+  "issue" => issue_text, "checks" => check_text, "pictures" => picture_text
+}))
+
+# 5. the reviewer was asked to change nothing. Asked isn't enforced, so check.
+changes, worked = Harness.run("git", "status", "--porcelain")
+tampered = changes.strip != ""
+if tampered
+  Harness.run("git", "stash", "push", "--include-untracked", "-m", "changes the reviewer made during bin/review #{number}")
+end
+
+comment = "## Review by `bin/review`\n\n" +
+  "### Checks\n\n| | Check | Result |\n|---|---|---|\n" +
+  checks.map { |result, name, detail| "| #{result} | #{name} | #{detail} |" }.join("\n") + "\n\n" +
+  "### Screenshots\n\n" +
+  (pictures.empty? ? "None taken.\n\n" : "#{pictures.count} taken of #{pages.join(", ")}, at 1280 and 390 pixels wide. They are in `#{folder}/` on the machine that ran the review.\n\n") +
+  "### #{agent_name}, starting fresh\n\n" + review.strip + "\n\n" +
+  (tampered ? "**The reviewer changed files, which it was told not to do. The changes were set aside (`git stash list`) and are not part of this pull request.**\n\n" : "") +
+  "A person still decides whether this merges."
+
+comment_file = File.join(Harness::ROOT, folder, "review.md")
+FileUtils.mkdir_p(File.dirname(comment_file))
+File.write(comment_file, comment)
+url = Harness.run!("gh", "pr", "comment", number, "--body-file", comment_file)
+puts("\nReview posted: #{url.strip}")
+puts("You are on the branch #{pr["headRefName"]}. git switch main takes you back.")

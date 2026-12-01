@@ -1,0 +1,35 @@
+{
+  "name": "tacogram-final",
+  "image": "ruby:4.0.5",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "forwardPorts": [
+    3000
+  ],
+  "portsAttributes": {
+    "3000": {
+      "label": "tacogram-final",
+      "onAutoForward": "notify"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vortizhe.simple-ruby-erb",
+        "MS-vsliveshare.vsliveshare"
+      ],
+      "settings": {
+        "editor.stickyScroll.enabled": true,
+        "workbench.secondarySideBar.defaultVisibility": "hidden",
+        "[ruby]": {
+          "editor.tabSize": 2,
+          "editor.insertSpaces": true
+        }
+      }
+    }
+  }
+}

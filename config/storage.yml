@@ -1,0 +1,12 @@
+# Where uploaded files are kept. Each environment picks one of these by name
+# (config.active_storage.service in config/environments/).
+
+# Tests write to a folder that is thrown away.
+test:
+  service: Disk
+  root: <%= Rails.root.join("tmp/storage") %>
+
+# This machine's own disk, in the storage/ folder.
+local:
+  service: Disk
+  root: <%= Rails.root.join("storage") %>

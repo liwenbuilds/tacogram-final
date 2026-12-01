@@ -1,0 +1,55 @@
+#!/usr/bin/env ruby
+# Photographs pages of the running app, logged in, at a laptop's width and at
+# a phone's.
+#
+#   bin/screenshot tmp/shots /posts /digest
+#
+# Starts the app if it isn't already running on port 3000, and stops it again
+# if it started it. The pictures land in the folder named first.
+require "net/http"
+require "fileutils"
+
+root = File.expand_path("..", __dir__)
+Dir.chdir(root)
+
+folder = ARGV[0]
+pages = ARGV[1..] || []
+if folder.nil? || pages.empty?
+  warn("Which folder, and which pages? For example: bin/screenshot tmp/shots /posts")
+  exit(1)
+end
+
+if !system("command -v node > /dev/null 2>&1") || `npm root -g 2>/dev/null`.strip == "" || !Dir.exist?(File.join(`npm root -g`.strip, "playwright"))
+  warn("The browser that takes screenshots isn't installed here. In a Codespace it is set up for you; elsewhere: npm install -g playwright && npx playwright install --with-deps chromium")
+  exit(1)
+end
+
+def running?
+  Net::HTTP.get_response(URI("http://localhost:3000/login"))
+  return true
+rescue StandardError
+  return false
+end
+
+started = nil
+if !running?
+  started = spawn("bin/rails", "server", "-p", "3000", { :out => "/dev/null", :err => "/dev/null" })
+  40.times do
+    break if running?
+    sleep(0.5)
+  end
+  if !running?
+    Process.kill("TERM", started)
+    warn("The app didn't start on port 3000.")
+    exit(1)
+  end
+end
+
+FileUtils.mkdir_p(folder)
+worked = system({ "NODE_PATH" => `npm root -g`.strip }, "node", "scripts/screenshot.js", folder, *pages)
+
+if started
+  Process.kill("TERM", started)
+  Process.wait(started)
+end
+exit(worked ? 0 : 1)

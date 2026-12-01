@@ -1,0 +1,20 @@
+<h1>New post</h1>
+
+<%# enctype: a form that carries a file has to say so, or only the file's name is sent %>
+<form action="/posts" method="post" enctype="multipart/form-data">
+  <p>
+    <label for="body">Body</label>
+    <input type="text" name="body" id="body">
+  </p>
+  <p>
+    <label for="image">Image</label>
+    <input type="text" name="image" id="image">
+  </p>
+  <p>
+    <label for="uploaded_image">Or upload a photo</label>
+    <input type="file" name="uploaded_image" id="uploaded_image">
+  </p>
+  <button>Post it</button>
+</form>
+
+<p><a href="/posts">Back to all posts</a></p>

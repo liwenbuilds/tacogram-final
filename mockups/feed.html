@@ -1,0 +1,71 @@
+<!-- What the feed should look like: a static page, with no app behind it.
+     Open it in a browser, at full width and at a phone's width. -->
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Mockup: the feed</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style type="text/tailwindcss">
+      @layer base {
+        h1 { @apply mb-4 text-3xl font-bold tracking-tight; }
+        h2 { @apply mb-2 mt-6 text-xl font-semibold; }
+        h3 { @apply font-semibold; }
+        p { @apply my-3; }
+        a { @apply text-orange-700 underline-offset-2 hover:underline; }
+        ul { @apply my-3 list-disc pl-5; }
+        small { @apply text-stone-500; }
+        code { @apply rounded bg-stone-200 px-1 text-sm; }
+        label { @apply mb-1 mt-3 block text-sm font-medium text-stone-600; }
+        input[type=text], input[type=password], input[type=number], input[type=file], select, textarea {
+          @apply block w-full rounded-lg border border-stone-300 bg-white px-3 py-2;
+        }
+        button { @apply mt-3 rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700; }
+        table { @apply my-4 w-full text-left; }
+        th, td { @apply border-b border-stone-200 px-2 py-1; }
+        dt { @apply mt-3 text-sm text-stone-500; }
+        dd { @apply font-medium; }
+      }
+
+      @layer components {
+        /* One post in the feed: a white card, the photo edge to edge. */
+        .post { @apply mb-6 overflow-hidden rounded-xl bg-white shadow; }
+        .post h3 { @apply px-4 py-3; }
+        .post img { @apply w-full; }
+        .post p { @apply px-4; }
+        .post form { @apply px-4 pb-4; }
+        .post button { @apply mt-0 border border-stone-300 bg-white px-3 py-1 text-sm font-medium text-stone-600 hover:bg-stone-100; }
+      }
+    </style>
+  </head>
+
+  <body class="bg-stone-100 text-stone-900">
+    <nav class="border-b border-stone-200 bg-white">
+      <div class="mx-auto flex max-w-xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+        <a href="#" class="mr-auto text-lg font-bold text-stone-900">Tacostagram</a>
+        <a href="#">New post</a>
+        <a href="#">Pat</a>
+        <a href="#">Log out</a>
+      </div>
+    </nav>
+
+    <main class="mx-auto max-w-xl px-4 py-6">
+      <h1>Tacostagram</h1>
+
+      <div class="post">
+        <h3>Pat</h3>
+        <img src="https://images.unsplash.com/photo-1607891715106-ba61a2951650?w=1200&auto=format&fit=crop" width="400">
+        <p>Carnitas for days</p>
+        <form>
+          <button>Delete</button>
+        </form>
+      </div>
+
+      <div class="post">
+        <h3>Sam</h3>
+        <img src="https://images.unsplash.com/photo-1511690078903-71dc5a49f5e3?w=1200&auto=format&fit=crop" width="400">
+        <p>Al pastor forever</p>
+      </div>
+    </main>
+  </body>
+</html>

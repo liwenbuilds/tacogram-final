@@ -1,0 +1,28 @@
+# Runs the tests on GitHub's machines every time a pull request is opened or
+# gets a new commit. The result shows on the pull request as a check: green or red.
+name: Tests
+
+on:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      RAILS_ENV: test
+      # The production gems (the PostgreSQL client) aren't needed to run the tests.
+      BUNDLE_WITHOUT: production
+    steps:
+      # A fresh copy of the pull request's code. Nothing from anyone's machine.
+      - uses: actions/checkout@v4
+
+      # The Ruby version in .ruby-version, and the gems in Gemfile.lock.
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Create the test database
+        run: bin/rails db:test:prepare
+
+      - name: Run the tests
+        run: bin/rails test

@@ -1,0 +1,23 @@
+# One app, three databases. Which one it uses depends on where it is running.
+
+default: &default
+  adapter: sqlite3
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  timeout: 5000
+
+# On your machine: a file.
+development:
+  <<: *default
+  database: db/development.sqlite3
+
+# For the tests: another file, emptied before every run.
+test:
+  <<: *default
+  database: db/test.sqlite3
+
+# For real users: a PostgreSQL server somewhere else. Its address, user name and
+# password arrive together in one environment variable, so none of them is in the code.
+production:
+  adapter: postgresql
+  url: <%= ENV["DATABASE_URL"] %>
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>

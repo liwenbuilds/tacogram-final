@@ -1,0 +1,86 @@
+#!/usr/bin/env ruby
+# Builds one ticket, from the issue to a pull request.
+#
+#   bin/build 1
+#
+# 1. reads issue #1 from GitHub
+# 2. starts a new branch
+# 3. hands the issue to your agent, with the prompt in prompts/build.md
+# 4. runs the tests; if they fail, hands the failure back, up to two times
+# 5. commits, pushes, and opens a pull request that closes the issue
+#
+# The agent does step 3. Everything else is this file, and happens the same way
+# every time. It never merges: a pull request is a question, not an answer.
+require_relative "../lib/harness"
+
+number = ARGV[0]
+if number.nil? || !number.match?(/\A\d+\z/)
+  Harness.stop("Which issue? For example: bin/build 1")
+end
+
+Harness.check_github
+Harness.check_clean
+agent = Harness.agent
+agent_name = Harness::AGENTS[agent]["name"]
+
+# 1. the issue
+issue_json, found = Harness.run("gh", "issue", "view", number, "--json", "title,body,state")
+if !found
+  Harness.stop("There is no issue ##{number} on this repo. bin/ticket makes the tickets.")
+end
+issue = JSON.parse(issue_json)
+puts("Issue ##{number}: #{issue["title"]}")
+
+# 2. a new branch, always from an up-to-date main
+slug = issue["title"].downcase.gsub(/[^a-z0-9]+/, "-").gsub(/\A-|-\z/, "")[0, 40]
+branch = "issue-#{number}-#{slug}"
+Harness.run!("git", "switch", "main")
+Harness.run("git", "pull", "--ff-only")
+Harness.run!("git", "switch", "-c", branch)
+puts("On a new branch: #{branch}")
+
+# 3. the agent
+File.delete(File.join(Harness::ROOT, "tmp", "commit-message.txt")) if File.exist?(File.join(Harness::ROOT, "tmp", "commit-message.txt"))
+puts("\n--- #{agent_name} is building ---\n\n")
+Harness.ask_agent(agent, "build", Harness.prompt("build", { "number" => number, "title" => issue["title"], "body" => issue["body"] }))
+
+# 4. the tests, checked here and not taken on the agent's word
+passed, summary, output = Harness.tests
+tries = 0
+while !passed && tries < 2
+  tries = tries + 1
+  puts("\n--- The tests failed (#{summary}). Handing the failure back, try #{tries} of 2 ---\n\n")
+  Harness.ask_agent(agent, "build", Harness.prompt("fix", { "number" => number, "title" => issue["title"], "body" => issue["body"], "output" => output.lines.last(80).join }))
+  passed, summary, output = Harness.tests
+end
+puts("\nTests: #{summary}")
+
+if !passed
+  Harness.stop("The tests still fail, so no pull request was opened. The work is on the branch #{branch} for you to look at.")
+end
+
+changes, worked = Harness.run("git", "status", "--porcelain")
+if changes.strip == ""
+  Harness.stop("The agent changed nothing, so there is nothing to open a pull request for.")
+end
+
+# 5. commit, push, pull request
+# The agent was asked to leave a commit message in tmp/commit-message.txt. If
+# it didn't, the issue's title will do.
+message_file = File.join(Harness::ROOT, "tmp", "commit-message.txt")
+message = "#{issue["title"]} (##{number})"
+if File.exist?(message_file) && File.read(message_file).strip != ""
+  message = File.read(message_file).strip
+  File.delete(message_file)
+end
+Harness.run!("git", "add", "--all")
+Harness.run!("git", "commit", "-m", message)
+Harness.run!("git", "push", "-u", "origin", branch)
+
+description = "Closes ##{number}\n\n" +
+  "Built by `bin/build` with #{agent_name}, from the issue's definition of done.\n\n" +
+  "`bin/rails test` on the branch: #{summary}\n\n" +
+  "Not reviewed yet. `bin/review` is the next step, and a person decides."
+url = Harness.run!("gh", "pr", "create", "--title", issue["title"], "--body", description, "--base", "main", "--head", branch)
+puts("\nPull request opened: #{url.strip}")
+puts("Next: bin/review #{url.strip.split("/").last}")

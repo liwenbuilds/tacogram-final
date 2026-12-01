@@ -1,0 +1,38 @@
+<h1>Tacostagram</h1>
+
+<% for post in @posts %>
+  <div class="post">
+    <% user = User.find_by({ "id" => post["user_id"] }) %>
+    <% if user %>
+      <h3><%= user["first_name"] %></h3>
+    <% else %>
+      <%# posts from before user_id existed have no user; they still carry an author %>
+      <h3><%= post["author"] %></h3>
+    <% end %>
+    <img src="<%= post["image"] %>" width="400">
+    <p><%= post["body"] %></p>
+    <% likes = Like.where({ "post_id" => post["id"] }) %>
+    <p><small><%= pluralize(likes.count, "like") %></small></p>
+    <% if @current_user %>
+      <%# a member sees Like, or Unlike if they already liked this post %>
+      <% my_like = likes.find_by({ "user_id" => @current_user["id"] }) %>
+      <% if my_like %>
+        <form action="/likes/<%= my_like["id"] %>" method="post">
+          <input type="hidden" name="_method" value="delete">
+          <button>Unlike</button>
+        </form>
+      <% else %>
+        <form action="/likes" method="post">
+          <input type="hidden" name="post_id" value="<%= post["id"] %>">
+          <button>Like</button>
+        </form>
+      <% end %>
+    <% end %>
+    <% if @current_user && post["user_id"] == @current_user["id"] %>
+      <form action="/posts/<%= post["id"] %>" method="post">
+        <input type="hidden" name="_method" value="delete">
+        <button>Delete</button>
+      </form>
+    <% end %>
+  </div>
+<% end %>

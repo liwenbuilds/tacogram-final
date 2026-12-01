@@ -1,0 +1,10 @@
+<h1>What's new</h1>
+
+<% if @digest %>
+  <p><%= @digest %></p>
+  <p><small>Written by AI from the posts below it. It can be wrong.</small></p>
+<% else %>
+  <p>The digest isn't available right now.</p>
+<% end %>
+
+<p><a href="/posts">Back to all posts</a></p>
